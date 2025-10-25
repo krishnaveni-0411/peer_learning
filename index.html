@@ -1,0 +1,2263 @@
+<!DOCTYPE html>
+<!-- saved from url=(0163)https://ppl-ai-code-interpreter-files.s3.amazonaws.com/web/direct-files/22a29e25286e9a7c058caf5d6d46a7df/b0c4449c-1e79-4deb-b538-71627b311790/canvas-app/index.html -->
+<html lang="en"><head>
+    <!-- Firebase SDK - Auth + Realtime Database Only -->
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js';
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js';
+import { getDatabase, ref, set, get, push, onValue, update } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-database.js';
+
+const firebaseConfig = {
+    apiKey: "AIzaSyAbJYShrtI_0jpO-NoIVsQsw2mDjXGjDJk",
+    authDomain: "klh-peer-learning-5e230.firebaseapp.com",
+    databaseURL: "https://klh-peer-learning-5e230-default-rtdb.firebaseio.com",
+    projectId: "klh-peer-learning-5e230",
+    storageBucket: "klh-peer-learning-5e230.firebasestorage.app",
+    messagingSenderId: "370984745758",
+    appId: "1:370984745758:web:8d10a59fa118234469670f"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const database = getDatabase(app);
+
+console.log('✅ Firebase Auth + Realtime DB ready!');
+
+window.firebaseAuth = auth;
+window.firebaseDatabase = database;
+window.firebaseModules = {
+    createUserWithEmailAndPassword,
+    signInWithEmailAndPassword,
+    onAuthStateChanged,
+    signOut,
+    ref,
+    set,
+    get,
+    push,
+    onValue,
+    update
+};
+
+// Auto-login on page load
+onAuthStateChanged(auth, async (user) => {
+    if (user) {
+        const userRef = ref(database, 'users/' + user.uid);
+        const snapshot = await get(userRef);
+        if (snapshot.exists()) {
+            const userData = snapshot.val();
+            window.currentUser = {
+                email: userData.email,
+                name: userData.name,
+                role: userData.role,
+                id: user.uid
+            };
+            // Trigger UI update
+            if (window.handleFirebaseLogin) {
+                window.handleFirebaseLogin(userData);
+            }
+            console.log('✅ Auto-logged in:', user.email);
+        }
+    }
+});
+
+// Load videos from Firebase on startup
+window.addEventListener('load', async () => {
+    if (database && auth.currentUser) {
+        const videosRef = ref(database, 'videos');
+        onValue(videosRef, (snapshot) => {
+            if (snapshot.exists()) {
+                const data = snapshot.val();
+                window.firebaseVideos = Object.keys(data).map(key => ({
+                    id: key,
+                    ...data[key]
+                }));
+                console.log('✅ Loaded', window.firebaseVideos.length, 'videos from Firebase');
+                if (window.updateVideoList) window.updateVideoList();
+            }
+        });
+    }
+});
+</script>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KLH Peer Learning Network - AI-Powered Video Platform</title>
+    <style>
+        :root {
+            --color-primary: #2563eb;
+            --color-primary-dark: #1e40af;
+            --color-secondary: #8b5cf6;
+            --color-background: #0f172a;
+            --color-surface: #1e293b;
+            --color-surface-light: #334155;
+            --color-text: #f1f5f9;
+            --color-text-secondary: #94a3b8;
+            --color-border: #475569;
+            --color-success: #10b981;
+            --color-error: #ef4444;
+            --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background: var(--color-background);
+            color: var(--color-text);
+            line-height: 1.6;
+        }
+
+        /* Navigation */
+        nav {
+            background: var(--color-surface);
+            padding: 1rem 2rem;
+            border-bottom: 1px solid var(--color-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .nav-brand {
+            font-size: 1.5rem;
+            font-weight: bold;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 2rem;
+            list-style: none;
+            align-items: center;
+        }
+
+        .nav-links a {
+            color: var(--color-text);
+            text-decoration: none;
+            transition: color 0.3s;
+        }
+
+        .nav-links a:hover {
+            color: var(--color-primary);
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        /* Container */
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        /* Hero Section */
+        .hero {
+            text-align: center;
+            padding: 4rem 2rem;
+            background: linear-gradient(135deg, rgba(37, 99, 235, 0.1), rgba(139, 92, 246, 0.1));
+            border-radius: 1rem;
+            margin-bottom: 3rem;
+        }
+
+        .hero h1 {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .hero p {
+            font-size: 1.25rem;
+            color: var(--color-text-secondary);
+            margin-bottom: 2rem;
+        }
+
+        /* Search Bar */
+        .search-container {
+            max-width: 800px;
+            margin: 0 auto 3rem;
+            position: relative;
+        }
+
+        .search-bar {
+            width: 100%;
+            padding: 1rem 3rem 1rem 1.5rem;
+            background: var(--color-surface);
+            border: 2px solid var(--color-border);
+            border-radius: 2rem;
+            color: var(--color-text);
+            font-size: 1rem;
+            transition: all 0.3s;
+        }
+
+        .search-bar:focus {
+            outline: none;
+            border-color: var(--color-primary);
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.1);
+        }
+
+        .search-icon {
+            position: absolute;
+            right: 1.5rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--color-text-secondary);
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            border: none;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-primary {
+            background: var(--color-primary);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--color-primary-dark);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(37, 99, 235, 0.3);
+        }
+
+        .btn-secondary {
+            background: var(--color-surface);
+            color: var(--color-text);
+            border: 1px solid var(--color-border);
+        }
+
+        .btn-secondary:hover {
+            background: var(--color-surface-light);
+        }
+
+        /* Video Grid */
+        .video-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 2rem;
+            margin-bottom: 3rem;
+        }
+
+        .video-card {
+            background: var(--color-surface);
+            border-radius: 1rem;
+            overflow: hidden;
+            transition: all 0.3s;
+            cursor: pointer;
+            border: 1px solid var(--color-border);
+        }
+
+        .video-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+            border-color: var(--color-primary);
+        }
+
+        .video-thumbnail {
+            width: 100%;
+            height: 200px;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .play-icon {
+            width: 60px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+        }
+
+        .video-info {
+            padding: 1.5rem;
+        }
+
+        .video-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            line-height: 1.4;
+        }
+
+        .video-meta {
+            display: flex;
+            gap: 1rem;
+            color: var(--color-text-secondary);
+            font-size: 0.875rem;
+            margin-bottom: 0.75rem;
+        }
+
+        .video-tags {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .tag {
+            padding: 0.25rem 0.75rem;
+            background: rgba(37, 99, 235, 0.2);
+            color: var(--color-primary);
+            border-radius: 1rem;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+
+        /* Video Player Page */
+        .video-player-container {
+            background: var(--color-surface);
+            border-radius: 1rem;
+            overflow: hidden;
+            margin-bottom: 2rem;
+        }
+
+        .video-player {
+            width: 100%;
+            aspect-ratio: 16/9;
+            background: #000;
+        }
+
+        .video-details {
+            padding: 2rem;
+        }
+
+        .video-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 1rem;
+        }
+
+        .video-stats {
+            display: flex;
+            gap: 2rem;
+            margin-top: 1rem;
+        }
+
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: var(--color-text-secondary);
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 0;
+            border-bottom: 1px solid var(--color-border);
+            margin-bottom: 2rem;
+        }
+
+        .tab {
+            padding: 1rem 2rem;
+            background: transparent;
+            border: none;
+            color: var(--color-text-secondary);
+            cursor: pointer;
+            transition: all 0.3s;
+            border-bottom: 2px solid transparent;
+        }
+
+        .tab.active {
+            color: var(--color-primary);
+            border-bottom-color: var(--color-primary);
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.3s;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Transcript & Summary */
+        .content-box {
+            background: var(--color-surface);
+            padding: 2rem;
+            border-radius: 1rem;
+            border: 1px solid var(--color-border);
+            margin-bottom: 2rem;
+        }
+
+        .content-box h3 {
+            margin-bottom: 1rem;
+            color: var(--color-primary);
+        }
+
+        .summary-section {
+            background: rgba(37, 99, 235, 0.1);
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+            border-left: 4px solid var(--color-primary);
+            margin-bottom: 1rem;
+        }
+
+        .key-points {
+            list-style: none;
+            padding-left: 0;
+        }
+
+        .key-points li {
+            padding: 0.5rem 0;
+            padding-left: 1.5rem;
+            position: relative;
+        }
+
+        .key-points li:before {
+            content: "→";
+            position: absolute;
+            left: 0;
+            color: var(--color-primary);
+            font-weight: bold;
+        }
+
+        /* Comments */
+        .comment-form {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+        }
+
+        .comment-input {
+            flex: 1;
+            padding: 1rem;
+            background: var(--color-surface);
+            border: 1px solid var(--color-border);
+            border-radius: 0.5rem;
+            color: var(--color-text);
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        .comment-input:focus {
+            outline: none;
+            border-color: var(--color-primary);
+        }
+
+        .comment {
+            background: var(--color-surface);
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--color-border);
+            margin-bottom: 1rem;
+        }
+
+        .comment-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 0.5rem;
+        }
+
+        .comment-author {
+            font-weight: 600;
+            color: var(--color-primary);
+        }
+
+        .comment-time {
+            color: var(--color-text-secondary);
+            font-size: 0.875rem;
+        }
+
+        /* Upload Form */
+        .upload-form {
+            background: var(--color-surface);
+            padding: 2rem;
+            border-radius: 1rem;
+            border: 1px solid var(--color-border);
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .form-group {
+            margin-bottom: 1.5rem;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+
+        .form-input,
+        .form-textarea,
+        .form-select {
+            width: 100%;
+            padding: 0.75rem;
+            background: var(--color-background);
+            border: 1px solid var(--color-border);
+            border-radius: 0.5rem;
+            color: var(--color-text);
+        }
+
+        .form-textarea {
+            resize: vertical;
+            min-height: 120px;
+        }
+
+        .form-input:focus,
+        .form-textarea:focus,
+        .form-select:focus {
+            outline: none;
+            border-color: var(--color-primary);
+        }
+
+        .file-upload {
+            border: 2px dashed var(--color-border);
+            border-radius: 1rem;
+            padding: 3rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .file-upload:hover {
+            border-color: var(--color-primary);
+            background: rgba(37, 99, 235, 0.05);
+        }
+
+        .file-upload.active {
+            border-color: var(--color-success);
+            background: rgba(16, 185, 129, 0.1);
+        }
+
+        /* Leaderboard */
+        .leaderboard {
+            background: var(--color-surface);
+            border-radius: 1rem;
+            overflow: hidden;
+            border: 1px solid var(--color-border);
+        }
+
+        .leaderboard-item {
+            display: flex;
+            align-items: center;
+            padding: 1.5rem;
+            border-bottom: 1px solid var(--color-border);
+            transition: all 0.3s;
+        }
+
+        .leaderboard-item:hover {
+            background: var(--color-surface-light);
+        }
+
+        .leaderboard-item:last-child {
+            border-bottom: none;
+        }
+
+        .rank {
+            font-size: 2rem;
+            font-weight: bold;
+            width: 60px;
+            text-align: center;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .rank.gold { background: linear-gradient(135deg, #fbbf24, #f59e0b); -webkit-background-clip: text; background-clip: text; }
+        .rank.silver { background: linear-gradient(135deg, #cbd5e1, #94a3b8); -webkit-background-clip: text; background-clip: text; }
+        .rank.bronze { background: linear-gradient(135deg, #fb923c, #ea580c); -webkit-background-clip: text; background-clip: text; }
+
+        .creator-info {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .creator-avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+
+        .creator-stats {
+            display: flex;
+            gap: 2rem;
+        }
+
+        .stat-value {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .stat-number {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--color-primary);
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--color-text-secondary);
+        }
+
+        /* Chatbot */
+        .chatbot-button {
+            position: fixed;
+            bottom: 1.5rem;
+            right: 1.5rem;
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            color: white;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 10px 30px rgba(37, 99, 235, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            transition: all 0.3s;
+            z-index: 9999;
+        }
+
+        .chatbot-button:hover {
+            transform: scale(1.1);
+            box-shadow: 0 15px 40px rgba(37, 99, 235, 0.6);
+        }
+
+        .chatbot-window {
+            position: fixed;
+            bottom: 5.5rem;
+            right: 1.5rem;
+            width: 400px;
+            max-width: calc(100vw - 3rem);
+            height: 600px;
+            max-height: calc(100vh - 8rem);
+            background: var(--color-surface);
+            border-radius: 1rem;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            display: none;
+            flex-direction: column;
+            z-index: 9998;
+            border: 1px solid var(--color-border);
+        }
+
+        .chatbot-window.open {
+            display: flex;
+            animation: slideUp 0.3s;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .chatbot-header {
+            padding: 1rem;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-secondary));
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 1rem 1rem 0 0;
+        }
+
+        .chatbot-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .message {
+            padding: 0.75rem 1rem;
+            border-radius: 1rem;
+            max-width: 80%;
+            word-wrap: break-word;
+        }
+
+        .message.user {
+            background: var(--color-primary);
+            color: white;
+            align-self: flex-end;
+        }
+
+        .message.bot {
+            background: var(--color-surface-light);
+            color: var(--color-text);
+            align-self: flex-start;
+        }
+
+        .chatbot-input-container {
+            padding: 1rem;
+            border-top: 1px solid var(--color-border);
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        .chatbot-input {
+            flex: 1;
+            padding: 0.75rem;
+            background: var(--color-background);
+            border: 1px solid var(--color-border);
+            border-radius: 2rem;
+            color: var(--color-text);
+        }
+
+        .chatbot-send {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--color-primary);
+            border: none;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Auth Pages */
+        .auth-container {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+        }
+
+        .auth-card {
+            background: var(--color-surface);
+            padding: 3rem;
+            border-radius: 1rem;
+            border: 1px solid var(--color-border);
+            width: 100%;
+            max-width: 450px;
+        }
+
+        .auth-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .auth-header h2 {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .auth-tabs {
+            display: flex;
+            gap: 0;
+            margin-bottom: 2rem;
+            border-bottom: 2px solid var(--color-border);
+        }
+
+        .auth-tab {
+            flex: 1;
+            padding: 1rem;
+            background: transparent;
+            border: none;
+            color: var(--color-text-secondary);
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -2px;
+        }
+
+        .auth-tab:hover {
+            color: var(--color-primary);
+        }
+
+        .auth-tab.active {
+            color: var(--color-primary);
+            border-bottom-color: var(--color-primary);
+        }
+
+        .role-selector {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .role-option {
+            padding: 1rem;
+            background: var(--color-background);
+            border: 2px solid var(--color-border);
+            border-radius: 0.5rem;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.3s;
+        }
+
+        .role-option:hover {
+            border-color: var(--color-primary);
+        }
+
+        .role-option.selected {
+            border-color: var(--color-primary);
+            background: rgba(37, 99, 235, 0.1);
+        }
+
+        .role-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.25rem 0.75rem;
+            border-radius: 1rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-left: 0.5rem;
+        }
+
+        .role-badge.faculty {
+            background: rgba(139, 92, 246, 0.2);
+            color: #a78bfa;
+        }
+
+        .role-badge.mentor {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+
+        .role-badge.student {
+            background: rgba(37, 99, 235, 0.2);
+            color: #3b82f6;
+        }
+
+        .error-message {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            color: #ef4444;
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            margin-bottom: 1rem;
+            display: none;
+        }
+
+        .error-message.show {
+            display: block;
+            animation: fadeIn 0.3s;
+        }
+
+        .inline-error {
+            color: #ef4444;
+            font-size: 0.875rem;
+            margin-top: 0.5rem;
+            text-align: center;
+            display: none;
+            animation: fadeIn 0.3s;
+        }
+
+        .inline-error.show {
+            display: block;
+        }
+
+        .auth-link {
+            text-align: center;
+            margin-top: 1.5rem;
+            color: var(--color-text-secondary);
+            font-size: 0.875rem;
+        }
+
+        .auth-link a {
+            color: var(--color-primary);
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .auth-link a:hover {
+            text-decoration: underline;
+        }
+
+        .section-tabs {
+            display: flex;
+            gap: 1rem;
+            margin-bottom: 2rem;
+            justify-content: center;
+        }
+
+        .section-tab {
+            padding: 0.75rem 1.5rem;
+            background: var(--color-surface);
+            border: 2px solid var(--color-border);
+            border-radius: 2rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+
+        .section-tab:hover {
+            border-color: var(--color-primary);
+        }
+
+        .section-tab.active {
+            background: var(--color-primary);
+            border-color: var(--color-primary);
+            color: white;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .nav-links {
+                display: none;
+            }
+
+            .hero h1 {
+                font-size: 2rem;
+            }
+
+            .video-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .chatbot-button {
+                bottom: 1rem;
+                right: 1rem;
+                width: 50px;
+                height: 50px;
+                font-size: 20px;
+            }
+
+            .chatbot-window {
+                width: calc(100vw - 2rem);
+                max-width: none;
+                right: 1rem;
+                left: 1rem;
+                bottom: 4.5rem;
+                height: 500px;
+            }
+
+            .leaderboard-item {
+                flex-direction: column;
+                text-align: center;
+            }
+
+            .creator-stats {
+                width: 100%;
+                justify-content: space-around;
+            }
+        }
+
+        /* Loading Animation */
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Page Transitions */
+        .page {
+            display: none;
+            animation: fadeIn 0.3s;
+        }
+
+        .page.active {
+            display: block;
+        }
+
+        /* Toast Notifications */
+        .toast {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--color-surface);
+            padding: 1rem 2rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--color-border);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            display: none;
+            align-items: center;
+            gap: 1rem;
+            z-index: 2000;
+        }
+
+        .toast.show {
+            display: flex;
+            animation: slideUp 0.3s;
+        }
+
+        .toast.success { border-color: var(--color-success); }
+        .toast.error { border-color: var(--color-error); }
+
+        .progress-bar {
+            width: 100%;
+            height: 4px;
+            background: var(--color-surface-light);
+            border-radius: 2px;
+            overflow: hidden;
+            margin-top: 0.5rem;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--color-primary);
+            width: 0;
+            transition: width 0.3s;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav id="mainNav" style="display: none;">
+        <div class="nav-brand">🎓 KLH Peer Learning</div>
+        <ul class="nav-links">
+            <li><a href="https://ppl-ai-code-interpreter-files.s3.amazonaws.com/web/direct-files/22a29e25286e9a7c058caf5d6d46a7df/b0c4449c-1e79-4deb-b538-71627b311790/canvas-app/index.html#" onclick="showPage(&#39;videos&#39;)">Videos</a></li>
+            <li><a href="https://ppl-ai-code-interpreter-files.s3.amazonaws.com/web/direct-files/22a29e25286e9a7c058caf5d6d46a7df/b0c4449c-1e79-4deb-b538-71627b311790/canvas-app/index.html#" onclick="showPage(&#39;upload&#39;)" id="uploadLink">Upload</a></li>
+            <li><a href="https://ppl-ai-code-interpreter-files.s3.amazonaws.com/web/direct-files/22a29e25286e9a7c058caf5d6d46a7df/b0c4449c-1e79-4deb-b538-71627b311790/canvas-app/index.html#" onclick="showPage(&#39;leaderboard&#39;)">Leaderboard</a></li>
+        </ul>
+        <div class="user-info">
+            <span id="userEmail"></span>
+            <div class="user-avatar" id="userAvatar"></div>
+            <button class="btn btn-secondary" onclick="logout()">Logout</button>
+        </div>
+    </nav>
+
+    <!-- Auth Page -->
+    <div id="authPage" class="page active">
+        <div class="auth-container">
+            <div class="auth-card">
+                <div class="auth-header">
+                    <h2>🎓 KLH Peer Learning</h2>
+                    <p style="color: var(--color-text-secondary);">AI-Powered Video Learning Platform</p>
+                </div>
+
+                <div class="auth-tabs">
+                    <button class="auth-tab active" onclick="switchAuthTab(&#39;signin&#39;)">Sign In</button>
+                    <button class="auth-tab" onclick="switchAuthTab(&#39;signup&#39;)">Sign Up</button>
+                </div>
+
+                <div class="error-message" id="authError"></div>
+                
+                <!-- Sign In Form -->
+                <div id="signinForm" class="auth-form">
+                    <div class="form-group">
+                        <label class="form-label">KLH Email</label>
+                        <input type="email" class="form-input" id="signinEmail" placeholder="your.name@klh.edu.in">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Password</label>
+                        <input type="password" class="form-input" id="signinPassword" placeholder="••••••••">
+                    </div>
+
+                    <button class="btn btn-primary" style="width: 100%; margin-bottom: 1rem;" onclick="handleSignIn()">
+                        Sign In
+                    </button>
+
+                    <div class="auth-link">
+                        Don't have an account? <a href="https://ppl-ai-code-interpreter-files.s3.amazonaws.com/web/direct-files/22a29e25286e9a7c058caf5d6d46a7df/b0c4449c-1e79-4deb-b538-71627b311790/canvas-app/index.html#" onclick="switchAuthTab(&#39;signup&#39;)">Sign Up</a>
+                    </div>
+                </div>
+
+                <!-- Sign Up Form -->
+                <div id="signupForm" class="auth-form" style="display: none;">
+                    <div class="form-group">
+                        <label class="form-label">Full Name</label>
+                        <input type="text" class="form-input" id="signupName" placeholder="Your Full Name" oninput="hideInlineError()">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">KLH Email</label>
+                        <input type="email" class="form-input" id="signupEmail" placeholder="your.name@klh.edu.in" oninput="hideInlineError()">
+                        <p style="font-size: 0.75rem; color: var(--color-text-secondary); margin-top: 0.25rem;">
+                            Only @klh.edu.in emails are allowed
+                        </p>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Password</label>
+                        <input type="password" class="form-input" id="signupPassword" placeholder="••••••••" oninput="hideInlineError()">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Select Your Role</label>
+                        <div class="role-selector">
+                            <div class="role-option selected" onclick="selectRole(&#39;student&#39;)" id="studentRole">
+                                <div style="font-size: 2rem; margin-bottom: 0.5rem;">👨‍🎓</div>
+                                <div style="font-size: 0.875rem;">Student</div>
+                            </div>
+                            <div class="role-option" onclick="selectRole(&#39;mentor&#39;)" id="mentorRole">
+                                <div style="font-size: 2rem; margin-bottom: 0.5rem;">🧠</div>
+                                <div style="font-size: 0.875rem;">Peer Mentor</div>
+                            </div>
+                            <div class="role-option" onclick="selectRole(&#39;faculty&#39;)" id="facultyRole">
+                                <div style="font-size: 2rem; margin-bottom: 0.5rem;">👨‍🏫</div>
+                                <div style="font-size: 0.875rem;">Faculty</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary" style="width: 100%; margin-bottom: 0.5rem;" onclick="handleSignUp()">
+                        Create Account
+                    </button>
+
+                    <div class="inline-error" id="signupInlineError"></div>
+
+                    <div class="auth-link" style="margin-top: 1rem;">
+                        Already have an account? <a href="https://ppl-ai-code-interpreter-files.s3.amazonaws.com/web/direct-files/22a29e25286e9a7c058caf5d6d46a7df/b0c4449c-1e79-4deb-b538-71627b311790/canvas-app/index.html#" onclick="switchAuthTab(&#39;signin&#39;)">Sign In</a>
+                    </div>
+                </div>
+
+                <p style="text-align: center; color: var(--color-text-secondary); font-size: 0.875rem; margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--color-border);">
+                    Demo Mode: Use format name@klh.edu.in
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Videos Page -->
+    <div id="videosPage" class="page">
+        <div class="container">
+            <div class="hero">
+                <h1>Discover &amp; Learn</h1>
+                <p>AI-powered video learning for KLH University</p>
+            </div>
+
+            <div class="section-tabs">
+                <div class="section-tab active" onclick="filterBySection(&#39;all&#39;)">All Videos</div>
+                <div class="section-tab" onclick="filterBySection(&#39;faculty&#39;)">📘 Faculty Lectures</div>
+                <div class="section-tab" onclick="filterBySection(&#39;mentor&#39;)">🧠 Peer Tutorials</div>
+            </div>
+
+            <div class="search-container">
+                <input type="text" class="search-bar" id="searchInput" placeholder="Search videos by topic, subject, or keywords..." oninput="searchVideos()">
+                <span class="search-icon">🔍</span>
+            </div>
+
+            <div class="video-grid" id="videoGrid"></div>
+        </div>
+    </div>
+
+    <!-- Video Player Page -->
+    <div id="videoPlayerPage" class="page">
+        <div class="container">
+            <div class="video-player-container">
+                <video class="video-player" id="videoPlayer" controls="">
+                    <source src="" type="video/mp4">
+                </video>
+                
+                <div class="video-details">
+                    <div class="video-header">
+                        <div>
+                            <h2 id="videoTitle"></h2>
+                            <div class="video-meta">
+                                <span id="videoUploader"></span>
+                                <span id="videoDate"></span>
+                                <span id="videoSubject"></span>
+                            </div>
+                        </div>
+                        <button class="btn btn-primary" onclick="likeVideo()">
+                            ❤️ Like
+                        </button>
+                    </div>
+                    
+                    <div class="video-stats">
+                        <div class="stat">
+                            <span>👁️</span>
+                            <span id="videoViews">0 views</span>
+                        </div>
+                        <div class="stat">
+                            <span>❤️</span>
+                            <span id="videoLikes">0 likes</span>
+                        </div>
+                    </div>
+
+                    <div id="videoTags" class="video-tags" style="margin-top: 1rem;"></div>
+                </div>
+            </div>
+
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab(&#39;summary&#39;)">AI Summary</button>
+                <button class="tab" onclick="switchTab(&#39;transcript&#39;)">Transcript</button>
+                <button class="tab" onclick="switchTab(&#39;comments&#39;)">Comments</button>
+            </div>
+
+            <div id="summaryTab" class="tab-content active">
+                <div class="content-box">
+                    <h3>🤖 AI-Generated Summary</h3>
+                    <div class="summary-section">
+                        <p id="videoSummary">Analyzing video content and generating comprehensive summary...</p>
+                    </div>
+                    
+                    <h4 style="margin-top: 2rem; margin-bottom: 1rem;">Key Takeaways</h4>
+                    <ul class="key-points" id="keyPoints"></ul>
+                </div>
+            </div>
+
+            <div id="transcriptTab" class="tab-content">
+                <div class="content-box">
+                    <h3>📝 Video Transcript</h3>
+                    <div id="videoTranscript" style="line-height: 1.8;">
+                        Generating transcript using Whisper API...
+                    </div>
+                </div>
+            </div>
+
+            <div id="commentsTab" class="tab-content">
+                <div class="content-box">
+                    <h3>💬 Comments &amp; Questions</h3>
+                    
+                    <div class="comment-form">
+                        <textarea class="comment-input" id="commentInput" placeholder="Ask a question or share your thoughts..."></textarea>
+                        <button class="btn btn-primary" onclick="postComment()">Post</button>
+                    </div>
+                    
+                    <div id="commentsList"></div>
+                </div>
+            </div>
+
+            <button class="btn btn-secondary" onclick="showPage(&#39;videos&#39;)" style="margin-top: 2rem;">
+                ← Back to Videos
+            </button>
+        </div>
+    </div>
+
+    <!-- Upload Page -->
+    <div id="uploadPage" class="page">
+        <div class="container">
+            <h2 style="text-align: center; margin-bottom: 2rem;">Upload New Video</h2>
+            
+            <div class="upload-form">
+                <div class="form-group">
+                    <label class="form-label">Video File</label>
+                    <div class="file-upload" id="fileUpload" onclick="document.getElementById(&#39;videoFile&#39;).click()">
+                        <div style="font-size: 3rem; margin-bottom: 1rem;">📹</div>
+                        <div id="fileUploadText">
+                            <strong>Click to upload</strong> or drag and drop<br>
+                            <span style="color: var(--color-text-secondary); font-size: 0.875rem;">MP4, WebM or OGG (MAX. 500MB)</span>
+                        </div>
+                    </div>
+                    <input type="file" id="videoFile" accept="video/*" style="display: none;" onchange="handleFileSelect()">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Title</label>
+                    <input type="text" class="form-input" id="videoTitleInput" placeholder="Enter video title">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Description</label>
+                    <textarea class="form-textarea" id="videoDescription" placeholder="Describe what this video covers..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Subject</label>
+                    <select class="form-select" id="videoSubject">
+                        <option>Digital Signal Processing</option>
+                        <option>Electronic Circuits</option>
+                        <option>Communication Systems</option>
+                        <option>Microprocessors</option>
+                        <option>Control Systems</option>
+                        <option>VLSI Design</option>
+                        <option>Embedded Systems</option>
+                        <option>Machine Learning</option>
+                        <option>Computer Networks</option>
+                        <option>Data Structures</option>
+                        <option>Other</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Tags (comma separated)</label>
+                    <input type="text" class="form-input" id="videoTagsInput" placeholder="fourier, transform, signals">
+                </div>
+
+                <div class="progress-bar" id="uploadProgress" style="display: none;">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+
+                <button class="btn btn-primary" style="width: 100%; margin-top: 1rem;" onclick="uploadVideo()">
+                    🚀 Upload &amp; Process with AI
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaderboard Page -->
+    <div id="leaderboardPage" class="page">
+        <div class="container">
+            <h2 style="text-align: center; margin-bottom: 3rem;">🏆 Top Content Creators</h2>
+            
+            <div class="leaderboard" id="leaderboard"></div>
+        </div>
+    </div>
+
+    <!-- Chatbot -->
+    <button class="chatbot-button" onclick="toggleChatbot()">
+        💬
+    </button>
+
+    <div class="chatbot-window" id="chatbotWindow">
+        <div class="chatbot-header">
+            <div>
+                <div style="font-weight: bold;">AI Learning Assistant</div>
+                <div style="font-size: 0.875rem; opacity: 0.9;">Powered by Gemini 1.5 Pro</div>
+            </div>
+            <button style="background: none; border: none; color: white; cursor: pointer; font-size: 1.5rem;" onclick="toggleChatbot()">×</button>
+        </div>
+        
+        <div class="chatbot-messages" id="chatbotMessages">
+            <div class="message bot">
+                Hi! I'm your AI learning assistant. I can help you:
+                <ul style="margin-top: 0.5rem; padding-left: 1.5rem;">
+                    <li>Find videos on specific topics</li>
+                    <li>Summarize video content</li>
+                    <li>Recommend learning paths</li>
+                    <li>Answer questions about subjects</li>
+                </ul>
+                Try asking: "Show me videos on digital communications" or "Recommend study path for signals"
+            </div>
+        </div>
+        
+        <div class="chatbot-input-container">
+            <input type="text" class="chatbot-input" id="chatbotInput" placeholder="Ask anything..." onkeypress="handleChatEnter(event)">
+            <button class="chatbot-send" onclick="sendChatMessage()">➤</button>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div class="toast" id="toast">
+        <span id="toastMessage"></span>
+    </div>
+
+    <script>
+        // State Management
+        let currentUser = null;
+        let currentVideo = null;
+        let videos = [];
+        let selectedRole = 'student';
+        let currentSection = 'all';
+        let authMode = 'signin';
+
+        // Initialize with demo data
+        function initializeDemoData() {
+            videos = [
+                {
+                    id: 1,
+                    title: "Introduction to Fourier Transform",
+                    description: "Comprehensive guide to understanding Fourier Transform and its applications in signal processing",
+                    subject: "Digital Signal Processing",
+                    uploader: "Dr. Sharma",
+                    uploaderRole: "faculty",
+                    uploaderId: "faculty1",
+                    date: "2025-10-20",
+                    tags: ["fourier", "transform", "signals", "frequency"],
+                    views: 1543,
+                    likes: 234,
+                    videoUrl: "",
+                    transcript: "Welcome to this comprehensive lecture on Fourier Transform. The Fourier Transform is a mathematical technique that transforms a signal from its original domain, often time or space, to a representation in the frequency domain. Named after Jean-Baptiste Joseph Fourier, this powerful tool has applications across various fields including signal processing, image analysis, and quantum mechanics. Let's begin by understanding the fundamental concept. A complex signal can be decomposed into simpler sinusoidal components. The Fourier Transform provides us with the mathematical framework to achieve this decomposition. The transform tells us what frequencies are present in the signal and in what amounts. In signal processing applications, we often deal with time-varying signals. The Fourier Transform helps us analyze these signals in the frequency domain, making it easier to filter, compress, or modify specific frequency components. This is particularly useful in communications systems, audio processing, and many other engineering applications.",
+                    summary: "This lecture introduces the Fourier Transform, a fundamental mathematical tool for signal analysis. It explains how complex signals can be decomposed into simpler sinusoidal components and analyzed in the frequency domain. The lecture covers basic concepts and highlights applications in signal processing, communications, and engineering.",
+                    keyPoints: [
+                        "Fourier Transform converts signals from time domain to frequency domain",
+                        "Named after Jean-Baptiste Joseph Fourier",
+                        "Decomposes complex signals into sinusoidal components",
+                        "Essential for signal filtering, compression, and analysis",
+                        "Applications in communications, audio processing, and engineering"
+                    ],
+                    comments: [
+                        {
+                            author: "Rahul Kumar",
+                            text: "Excellent explanation! The examples really helped clarify the concept.",
+                            time: "2 hours ago"
+                        },
+                        {
+                            author: "Priya Singh",
+                            text: "Could you cover the inverse Fourier Transform in the next session?",
+                            time: "5 hours ago"
+                        }
+                    ]
+                },
+                {
+                    id: 2,
+                    title: "MOSFET Basics and Operation",
+                    description: "Understanding MOSFET transistors, their structure, and working principles",
+                    subject: "Electronic Circuits",
+                    uploader: "Prof. Reddy",
+                    uploaderRole: "faculty",
+                    uploaderId: "faculty2",
+                    date: "2025-10-18",
+                    tags: ["mosfet", "transistor", "electronics", "circuits"],
+                    views: 2341,
+                    likes: 456,
+                    videoUrl: "",
+                    transcript: "Today we'll explore the Metal-Oxide-Semiconductor Field-Effect Transistor, commonly known as MOSFET. The MOSFET is the most widely used transistor in both digital and analog circuits. Its importance cannot be overstated - it forms the backbone of modern electronics. Let's start with the structure. A MOSFET consists of four terminals: source, drain, gate, and body. The gate is insulated from the channel by a thin oxide layer, typically silicon dioxide. This insulation is what gives the MOSFET its high input impedance characteristic. The operation of a MOSFET is based on the field effect. When we apply voltage to the gate terminal, it creates an electric field that controls the conductivity of the channel between source and drain. There are two main types: n-channel and p-channel MOSFETs. In an n-channel device, electrons are the majority carriers, while in p-channel devices, holes carry the current. MOSFETs can operate in three regions: cutoff, triode, and saturation. Understanding these regions is crucial for circuit design.",
+                    summary: "This lecture covers MOSFET fundamentals, including structure, operation principles, and characteristics. It explains the four-terminal device structure, field-effect operation, and the difference between n-channel and p-channel devices. The lecture introduces operating regions essential for circuit design.",
+                    keyPoints: [
+                        "MOSFET is the most widely used transistor in modern electronics",
+                        "Four terminals: source, drain, gate, and body",
+                        "High input impedance due to oxide layer insulation",
+                        "Two types: n-channel and p-channel",
+                        "Three operating regions: cutoff, triode, and saturation"
+                    ],
+                    comments: []
+                },
+                {
+                    id: 3,
+                    title: "Machine Learning Fundamentals",
+                    description: "Introduction to supervised and unsupervised learning algorithms",
+                    subject: "Machine Learning",
+                    uploader: "Dr. Patel",
+                    uploaderRole: "faculty",
+                    uploaderId: "faculty3",
+                    date: "2025-10-15",
+                    tags: ["ml", "ai", "algorithms", "python"],
+                    views: 3456,
+                    likes: 678,
+                    videoUrl: "",
+                    transcript: "Welcome to Machine Learning Fundamentals. Machine Learning is a subset of Artificial Intelligence that enables computers to learn from data without being explicitly programmed. In this lecture, we'll explore the two main categories of machine learning: supervised and unsupervised learning. Supervised learning involves training a model on labeled data. The algorithm learns to map inputs to outputs based on example input-output pairs. Common supervised learning tasks include classification and regression. For example, predicting house prices based on features like size and location is a regression problem. Unsupervised learning, on the other hand, works with unlabeled data. The algorithm tries to find patterns or structure in the data without predefined categories. Clustering is a popular unsupervised learning technique used for customer segmentation, image compression, and anomaly detection. We'll also touch on reinforcement learning briefly, where an agent learns to make decisions by interacting with an environment.",
+                    summary: "This lecture introduces Machine Learning fundamentals, focusing on supervised and unsupervised learning. It explains how supervised learning uses labeled data for classification and regression tasks, while unsupervised learning finds patterns in unlabeled data through techniques like clustering.",
+                    keyPoints: [
+                        "Machine Learning enables computers to learn from data",
+                        "Supervised learning uses labeled data for training",
+                        "Common tasks: classification and regression",
+                        "Unsupervised learning finds patterns without labels",
+                        "Clustering is used for segmentation and anomaly detection"
+                    ],
+                    comments: [
+                        {
+                            author: "Anjali Verma",
+                            text: "Great introduction! Looking forward to the deep learning sessions.",
+                            time: "1 day ago"
+                        }
+                    ]
+                },
+                {
+                    id: 4,
+                    title: "Java Loops and Iteration",
+                    description: "Complete guide to for, while, and do-while loops in Java programming",
+                    subject: "Data Structures",
+                    uploader: "Rahul Mentor",
+                    uploaderRole: "mentor",
+                    uploaderId: "mentor1",
+                    date: "2025-10-12",
+                    tags: ["java", "loops", "programming", "basics"],
+                    views: 1876,
+                    likes: 289,
+                    videoUrl: "",
+                    transcript: "In this session, we'll master loops in Java programming. Loops are fundamental control structures that allow us to execute a block of code repeatedly. Java provides three main types of loops: for loop, while loop, and do-while loop. Let's start with the for loop. The for loop is ideal when you know exactly how many times you want to execute a statement or block of statements. Its syntax includes initialization, condition, and increment/decrement all in one line. The while loop is more suitable when the number of iterations is not predetermined. It continues executing as long as the specified condition remains true. The condition is checked before entering the loop body. The do-while loop is similar to the while loop, but with one key difference: the condition is checked after executing the loop body. This guarantees that the loop body executes at least once. We'll also discuss nested loops and how to use break and continue statements for better loop control.",
+                    summary: "This tutorial covers Java loops comprehensively. It explains three types of loops: for loop (when iteration count is known), while loop (condition-based), and do-while loop (executes at least once). The session includes nested loops and control statements.",
+                    keyPoints: [
+                        "Three main loop types in Java: for, while, and do-while",
+                        "For loop ideal when iteration count is predetermined",
+                        "While loop checks condition before execution",
+                        "Do-while loop executes at least once",
+                        "Break and continue statements provide loop control"
+                    ],
+                    comments: []
+                },
+                {
+                    id: 5,
+                    title: "Control Systems Introduction",
+                    description: "Open-loop vs Closed-loop systems and feedback principles",
+                    subject: "Control Systems",
+                    uploader: "Dr. Kumar",
+                    uploaderRole: "faculty",
+                    uploaderId: "faculty5",
+                    date: "2025-10-10",
+                    tags: ["control", "feedback", "systems", "engineering"],
+                    views: 2109,
+                    likes: 334,
+                    videoUrl: "",
+                    transcript: "Welcome to Control Systems. A control system manages, commands, directs, or regulates the behavior of other devices or systems. Control systems are everywhere - from the thermostat in your home to autopilot systems in aircraft. There are two fundamental types of control systems: open-loop and closed-loop. In an open-loop control system, the output has no effect on the control action. These systems are simpler and less expensive but cannot compensate for disturbances. A toaster is an example of an open-loop system. Closed-loop systems, also known as feedback control systems, use feedback to compare the actual output with the desired output. Based on this comparison, the system takes corrective action. This makes closed-loop systems more accurate and stable. The cruise control in your car is a closed-loop system. The key component in closed-loop systems is the feedback loop. Feedback can be positive or negative. Negative feedback, which is most common in engineering applications, helps stabilize the system.",
+                    summary: "This lecture introduces control systems fundamentals, distinguishing between open-loop and closed-loop systems. Open-loop systems operate without feedback, while closed-loop systems use feedback for correction and stability. Examples include toasters (open-loop) and cruise control (closed-loop).",
+                    keyPoints: [
+                        "Control systems regulate behavior of devices or systems",
+                        "Two types: open-loop and closed-loop",
+                        "Open-loop systems simpler but cannot handle disturbances",
+                        "Closed-loop systems use feedback for accuracy",
+                        "Negative feedback stabilizes systems"
+                    ],
+                    comments: [
+                        {
+                            author: "Vikram Singh",
+                            text: "The examples really helped understand the concepts better!",
+                            time: "3 days ago"
+                        }
+                    ]
+                },
+                {
+                    id: 6,
+                    title: "Python Basics for Beginners",
+                    description: "Getting started with Python: variables, data types, and basic operations",
+                    subject: "Data Structures",
+                    uploader: "Priya Mentor",
+                    uploaderRole: "mentor",
+                    uploaderId: "mentor2",
+                    date: "2025-10-08",
+                    tags: ["python", "programming", "basics", "tutorial"],
+                    views: 4532,
+                    likes: 892,
+                    videoUrl: "",
+                    transcript: "Let's begin our Python programming journey. Python is a high-level, interpreted programming language known for its simplicity and readability. It's an excellent choice for beginners and is widely used in web development, data science, automation, and artificial intelligence. First, let's talk about variables. In Python, you don't need to declare variable types explicitly. Python is dynamically typed, meaning it automatically determines the type based on the value assigned. For example, x equals 10 creates an integer variable, while name equals Python creates a string variable. Python supports several data types: integers, floats, strings, booleans, lists, tuples, dictionaries, and sets. Understanding these data types is fundamental to Python programming. We'll explore each in detail. Basic operations in Python are intuitive. Arithmetic operators include plus, minus, multiplication, division, and modulus. Comparison operators allow us to compare values, and logical operators help us build complex conditions.",
+                    summary: "This beginner-friendly tutorial introduces Python programming basics. It covers Python's dynamic typing system, fundamental data types (integers, floats, strings, booleans, lists, tuples, dictionaries, sets), and basic operations including arithmetic, comparison, and logical operators.",
+                    keyPoints: [
+                        "Python is high-level, interpreted, and beginner-friendly",
+                        "Dynamically typed - no need to declare types",
+                        "Multiple data types: integers, floats, strings, lists, etc.",
+                        "Arithmetic operators: +, -, *, /, %",
+                        "Widely used in web dev, data science, and AI"
+                    ],
+                    comments: []
+                }
+            ];
+        }
+
+        // Authentication
+        function switchAuthTab(mode) {
+            authMode = mode;
+            const tabs = document.querySelectorAll('.auth-tab');
+            tabs.forEach(tab => tab.classList.remove('active'));
+            
+            if (mode === 'signin') {
+                tabs[0].classList.add('active');
+                document.getElementById('signinForm').style.display = 'block';
+                document.getElementById('signupForm').style.display = 'none';
+            } else {
+                tabs[1].classList.add('active');
+                document.getElementById('signinForm').style.display = 'none';
+                document.getElementById('signupForm').style.display = 'block';
+            }
+            
+            hideError();
+        }
+
+        function selectRole(role) {
+            selectedRole = role;
+            document.getElementById('studentRole').classList.remove('selected');
+            document.getElementById('mentorRole').classList.remove('selected');
+            document.getElementById('facultyRole').classList.remove('selected');
+            document.getElementById(role + 'Role').classList.add('selected');
+        }
+
+        function validateKLHEmail(email) {
+            const klhDomains = ['@klh.edu.in', '@klh.edu'];
+            return klhDomains.some(domain => email.toLowerCase().endsWith(domain));
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('authError');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('show');
+        }
+
+        function hideError() {
+            const errorDiv = document.getElementById('authError');
+            errorDiv.classList.remove('show');
+        }
+
+        function showInlineError(message) {
+            const errorDiv = document.getElementById('signupInlineError');
+            errorDiv.textContent = message;
+            errorDiv.classList.add('show');
+        }
+
+        function hideInlineError() {
+            const errorDiv = document.getElementById('signupInlineError');
+            errorDiv.classList.remove('show');
+        }
+
+        function handleSignIn() {
+            const email = document.getElementById('signinEmail').value.trim();
+            const password = document.getElementById('signinPassword').value;
+
+            hideError();
+
+            if (!email || !password) {
+                showError('Please fill in all fields');
+                return;
+            }
+
+            if (!validateKLHEmail(email)) {
+                showError('Only KLH University email accounts are allowed to sign in');
+                return;
+            }
+
+            // Simulate authentication
+            const existingUser = JSON.parse(localStorage.getItem('klh_users') || '{}')[email];
+            
+            if (!existingUser) {
+                showError('Account not found. Please sign up first.');
+                return;
+            }
+
+            if (existingUser.password !== password) {
+                showError('Incorrect password');
+                return;
+            }
+
+            currentUser = {
+                email: email,
+                role: existingUser.role,
+                id: existingUser.id,
+                name: existingUser.name,
+                createdAt: existingUser.createdAt,
+                lastLogin: new Date().toISOString()
+            };
+
+            // Update last login in localStorage
+            const users = JSON.parse(localStorage.getItem('klh_users') || '{}');
+            users[email].lastLogin = currentUser.lastLogin;
+            localStorage.setItem('klh_users', JSON.stringify(users));
+
+            completeLogin();
+        }
+
+        function handleSignUp() {
+            const name = document.getElementById('signupName').value.trim();
+            const email = document.getElementById('signupEmail').value.trim();
+            const password = document.getElementById('signupPassword').value;
+
+            hideError();
+            hideInlineError();
+
+            if (!name || !email || !password) {
+                showInlineError('Please fill in all fields');
+                return;
+            }
+
+            if (!validateKLHEmail(email)) {
+                showInlineError('Only KLH University email accounts (@klh.edu.in) are allowed to register');
+                return;
+            }
+
+            if (password.length < 6) {
+                showInlineError('Password must be at least 6 characters long');
+                return;
+            }
+
+            // Check if user already exists
+            const users = JSON.parse(localStorage.getItem('klh_users') || '{}');
+            if (users[email]) {
+                showInlineError('Account already exists. Please sign in instead.');
+                return;
+            }
+
+            // Create new user
+            const newUser = {
+                id: 'user_' + Date.now(),
+                name: name,
+                email: email,
+                password: password,
+                role: selectedRole,
+                createdAt: new Date().toISOString(),
+                lastLogin: new Date().toISOString()
+            };
+
+            users[email] = newUser;
+            localStorage.setItem('klh_users', JSON.stringify(users));
+
+            currentUser = {
+                email: email,
+                role: selectedRole,
+                id: newUser.id,
+                name: name,
+                createdAt: newUser.createdAt,
+                lastLogin: newUser.lastLogin
+            };
+
+            showToast('Account created successfully! Welcome to KLH Peer Learning! 🎉', 'success');
+            completeLogin();
+        }
+
+        function completeLogin() {
+            document.getElementById('mainNav').style.display = 'flex';
+            
+            // Update nav
+            document.getElementById('userEmail').textContent = currentUser.email;
+            document.getElementById('userAvatar').textContent = currentUser.name.charAt(0).toUpperCase();
+            
+            // Role-based UI adjustments
+            const uploadLink = document.getElementById('uploadLink');
+            if (currentUser.role === 'student') {
+                uploadLink.style.display = 'none';
+            } else {
+                uploadLink.style.display = 'block';
+                uploadLink.innerHTML = currentUser.role === 'faculty' 
+                    ? '<a href="#" onclick="showPage(\'upload\')">Upload Lecture</a>'
+                    : '<a href="#" onclick="showPage(\'upload\')">Upload Tutorial</a>';
+            }
+
+            showPage('videos');
+        }
+
+        function logout() {
+            currentUser = null;
+            document.getElementById('mainNav').style.display = 'none';
+            showPage('auth');
+            showToast('Logged out successfully', 'success');
+        }
+
+        // Page Navigation
+        function showPage(pageName) {
+            document.querySelectorAll('.page').forEach(page => {
+                page.classList.remove('active');
+            });
+
+            const pageId = pageName + 'Page';
+            document.getElementById(pageId).classList.add('active');
+
+            if (pageName === 'videos') {
+                renderVideoGrid();
+            } else if (pageName === 'leaderboard') {
+                renderLeaderboard();
+            }
+        }
+
+        // Section Filtering
+        function filterBySection(section) {
+            currentSection = section;
+            
+            // Update tab styles
+            document.querySelectorAll('.section-tab').forEach(tab => tab.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            let filtered = videos;
+            if (section === 'faculty') {
+                filtered = videos.filter(v => v.uploaderRole === 'faculty');
+            } else if (section === 'mentor') {
+                filtered = videos.filter(v => v.uploaderRole === 'mentor');
+            }
+            
+            renderVideoGrid(filtered);
+        }
+
+        // Video Grid
+        function renderVideoGrid(filteredVideos = null) {
+            const videosToRender = filteredVideos || videos;
+            const grid = document.getElementById('videoGrid');
+            
+            if (videosToRender.length === 0) {
+                grid.innerHTML = '<p style="text-align: center; color: var(--color-text-secondary); grid-column: 1/-1;">No videos found matching your search.</p>';
+                return;
+            }
+
+            const getRoleBadge = (role) => {
+                const badges = {
+                    'faculty': '<span class="role-badge faculty">Faculty</span>',
+                    'mentor': '<span class="role-badge mentor">Peer Mentor</span>',
+                    'student': '<span class="role-badge student">Student</span>'
+                };
+                return badges[role] || '';
+            };
+
+            grid.innerHTML = videosToRender.map(video => `
+                <div class="video-card" onclick="playVideo(${video.id})">
+                    <div class="video-thumbnail">
+                        <div class="play-icon">▶</div>
+                    </div>
+                    <div class="video-info">
+                        <div class="video-title">${video.title}</div>
+                        <div class="video-meta">
+                            <span>${video.uploader}${getRoleBadge(video.uploaderRole)}</span>
+                        </div>
+                        <div class="video-meta">
+                            <span>📅 ${video.date}</span>
+                            <span>👁️ ${video.views}</span>
+                            <span>❤️ ${video.likes}</span>
+                        </div>
+                        <div class="video-tags">
+                            ${video.tags.slice(0, 3).map(tag => `<span class="tag">${tag}</span>`).join('')}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Search - Semantic Search Simulation
+        function searchVideos() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            
+            if (!query) {
+                renderVideoGrid();
+                return;
+            }
+
+            // Simulate semantic search using embeddings
+            const filtered = videos.filter(video => {
+                const searchText = (
+                    video.title + ' ' +
+                    video.description + ' ' +
+                    video.subject + ' ' +
+                    video.tags.join(' ') + ' ' +
+                    video.transcript
+                ).toLowerCase();
+                
+                return searchText.includes(query);
+            });
+
+            // Sort by relevance (simple word match count)
+            filtered.sort((a, b) => {
+                const aCount = (a.title + ' ' + a.tags.join(' ')).toLowerCase().split(query).length;
+                const bCount = (b.title + ' ' + b.tags.join(' ')).toLowerCase().split(query).length;
+                return bCount - aCount;
+            });
+
+            renderVideoGrid(filtered);
+        }
+
+        // Video Player
+        function playVideo(videoId) {
+            currentVideo = videos.find(v => v.id === videoId);
+            if (!currentVideo) return;
+
+            // Increment views
+            currentVideo.views++;
+
+            // Set video source if available
+            const videoPlayer = document.getElementById('videoPlayer');
+            if (currentVideo.videoUrl) {
+                videoPlayer.src = currentVideo.videoUrl;
+                videoPlayer.load();
+            }
+
+            // Populate video details
+            const getRoleBadgeHTML = (role) => {
+                const badges = {
+                    'faculty': '<span class="role-badge faculty">Faculty</span>',
+                    'mentor': '<span class="role-badge mentor">Peer Mentor</span>',
+                    'student': '<span class="role-badge student">Student</span>'
+                };
+                return badges[role] || '';
+            };
+
+            document.getElementById('videoTitle').textContent = currentVideo.title;
+            document.getElementById('videoUploader').innerHTML = currentVideo.uploader + getRoleBadgeHTML(currentVideo.uploaderRole);
+            document.getElementById('videoDate').textContent = '📅 ' + currentVideo.date;
+            document.getElementById('videoSubject').textContent = '📚 ' + currentVideo.subject;
+            document.getElementById('videoViews').textContent = currentVideo.views + ' views';
+            document.getElementById('videoLikes').textContent = currentVideo.likes + ' likes';
+            
+            // Tags
+            document.getElementById('videoTags').innerHTML = currentVideo.tags
+                .map(tag => `<span class="tag">${tag}</span>`).join('');
+
+            // AI Summary and Key Points
+            document.getElementById('videoSummary').textContent = currentVideo.summary;
+            document.getElementById('keyPoints').innerHTML = currentVideo.keyPoints
+                .map(point => `<li>${point}</li>`).join('');
+
+            // Transcript
+            document.getElementById('videoTranscript').textContent = currentVideo.transcript;
+
+            // Comments
+            renderComments();
+
+            showPage('videoPlayer');
+            switchTab('summary');
+        }
+
+        function likeVideo() {
+            if (currentVideo) {
+                currentVideo.likes++;
+                document.getElementById('videoLikes').textContent = currentVideo.likes + ' likes';
+                showToast('Video liked! ❤️', 'success');
+            }
+        }
+
+        // Tabs
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            
+            event.target.classList.add('active');
+            document.getElementById(tabName + 'Tab').classList.add('active');
+        }
+
+        // Comments
+        function renderComments() {
+            const commentsList = document.getElementById('commentsList');
+            
+            if (!currentVideo.comments || currentVideo.comments.length === 0) {
+                commentsList.innerHTML = '<p style="color: var(--color-text-secondary);">No comments yet. Be the first to comment!</p>';
+                return;
+            }
+
+            commentsList.innerHTML = currentVideo.comments.map(comment => `
+                <div class="comment">
+                    <div class="comment-header">
+                        <span class="comment-author">${comment.author}</span>
+                        <span class="comment-time">${comment.time}</span>
+                    </div>
+                    <div>${comment.text}</div>
+                </div>
+            `).join('');
+        }
+
+        function postComment() {
+            const input = document.getElementById('commentInput');
+            const text = input.value.trim();
+
+            if (!text) {
+                showToast('Please enter a comment', 'error');
+                return;
+            }
+
+            if (!currentUser) {
+                showToast('Please login to comment', 'error');
+                return;
+            }
+
+            const comment = {
+                author: currentUser.name,
+                text: text,
+                time: 'Just now'
+            };
+
+            currentVideo.comments.unshift(comment);
+            input.value = '';
+            renderComments();
+            showToast('Comment posted!', 'success');
+        }
+
+        // Upload
+        function handleFileSelect() {
+            const file = document.getElementById('videoFile').files[0];
+            if (file) {
+                document.getElementById('fileUpload').classList.add('active');
+                document.getElementById('fileUploadText').innerHTML = `
+                    <strong>✅ ${file.name}</strong><br>
+                    <span style="color: var(--color-success);">Ready to upload</span>
+                `;
+            }
+        }
+
+        function uploadVideo() {
+            const file = document.getElementById('videoFile').files[0];
+            const title = document.getElementById('videoTitleInput').value.trim();
+            const description = document.getElementById('videoDescription').value.trim();
+            const subject = document.getElementById('videoSubject').value;
+            const tagsInput = document.getElementById('videoTagsInput').value;
+
+            if (!file) {
+                showToast('Please select a video file to upload', 'error');
+                return;
+            }
+
+            if (!title) {
+                showToast('Please enter a video title', 'error');
+                return;
+            }
+
+            if (!description) {
+                showToast('Please enter a video description', 'error');
+                return;
+            }
+
+            if (currentUser.role === 'student') {
+                showToast('Students cannot upload videos. Only Faculty and Peer Mentors can upload.', 'error');
+                return;
+            }
+
+            // Simulate upload with progress
+            const progressBar = document.getElementById('uploadProgress');
+            const progressFill = document.getElementById('progressFill');
+            progressBar.style.display = 'block';
+
+            let progress = 0;
+            const interval = setInterval(() => {
+                progress += 10;
+                progressFill.style.width = progress + '%';
+
+                if (progress >= 100) {
+                    clearInterval(interval);
+                    
+                    // Create playable video URL using createObjectURL
+                    const videoUrl = URL.createObjectURL(file);
+                    
+                    // Create new video
+                    const tags = tagsInput.split(',').map(tag => tag.trim()).filter(tag => tag);
+                    const newVideo = {
+                        id: videos.length + 1,
+                        title: title,
+                        description: description,
+                        subject: subject,
+                        uploader: currentUser.name,
+                        uploaderRole: currentUser.role,
+                        uploaderId: currentUser.id,
+                        date: new Date().toISOString().split('T')[0],
+                        tags: tags.length > 0 ? tags : ['general'],
+                        views: 0,
+                        likes: 0,
+                        videoUrl: videoUrl,
+                        transcript: "This is a sample transcript generated by Whisper API. In a production environment, the actual video would be sent to OpenAI's Whisper API for accurate transcription. The transcript would capture all spoken content with timestamps for better accessibility and searchability.",
+                        summary: "AI-generated summary: This video provides comprehensive coverage of " + title + ". The content is well-structured and easy to follow, making it suitable for students at all levels. Key concepts are explained with practical examples.",
+                        keyPoints: [
+                            "Clear explanation of fundamental concepts",
+                            "Practical examples and demonstrations",
+                            "Suitable for KLH University curriculum",
+                            "Comprehensive coverage of the topic"
+                        ],
+                        comments: []
+                    };
+
+                    videos.unshift(newVideo);
+                    
+                    const uploadType = currentUser.role === 'faculty' ? 'lecture' : 'peer tutorial';
+                    showToast(`✅ Success! ${uploadType.charAt(0).toUpperCase() + uploadType.slice(1)} uploaded and processed with AI! 🎉`, 'success');
+                    
+                    // Reset form
+                    document.getElementById('videoFile').value = '';
+                    document.getElementById('videoTitleInput').value = '';
+                    document.getElementById('videoDescription').value = '';
+                    document.getElementById('videoTagsInput').value = '';
+                    document.getElementById('fileUpload').classList.remove('active');
+                    document.getElementById('fileUploadText').innerHTML = `
+                        <strong>Click to upload</strong> or drag and drop<br>
+                        <span style="color: var(--color-text-secondary); font-size: 0.875rem;">MP4, WebM or OGG (MAX. 500MB)</span>
+                    `;
+                    progressBar.style.display = 'none';
+                    progressFill.style.width = '0%';
+                    
+                    setTimeout(() => {
+                        showPage('videos');
+                    }, 1500);
+                }
+            }, 300);
+        }
+
+        // Leaderboard
+        function renderLeaderboard() {
+            const creators = {};
+            
+            videos.forEach(video => {
+                if (!creators[video.uploaderId]) {
+                    creators[video.uploaderId] = {
+                        name: video.uploader,
+                        role: video.uploaderRole,
+                        videos: 0,
+                        views: 0,
+                        likes: 0
+                    };
+                }
+                creators[video.uploaderId].videos++;
+                creators[video.uploaderId].views += video.views;
+                creators[video.uploaderId].likes += video.likes;
+            });
+
+            const sorted = Object.values(creators).sort((a, b) => b.views - a.views);
+            
+            const getRoleBadgeHTML = (role) => {
+                const badges = {
+                    'faculty': '<span class="role-badge faculty">Faculty</span>',
+                    'mentor': '<span class="role-badge mentor">Peer Mentor</span>',
+                    'student': '<span class="role-badge student">Student</span>'
+                };
+                return badges[role] || '';
+            };
+            
+            const leaderboard = document.getElementById('leaderboard');
+            leaderboard.innerHTML = sorted.map((creator, index) => {
+                const rankClass = index === 0 ? 'gold' : index === 1 ? 'silver' : index === 2 ? 'bronze' : '';
+                return `
+                    <div class="leaderboard-item">
+                        <div class="rank ${rankClass}">${index + 1}</div>
+                        <div class="creator-info">
+                            <div class="creator-avatar">${creator.name.charAt(0).toUpperCase()}</div>
+                            <div>
+                                <div style="font-weight: 600;">${creator.name}${getRoleBadgeHTML(creator.role)}</div>
+                                <div style="color: var(--color-text-secondary); font-size: 0.875rem;">Content Creator</div>
+                            </div>
+                        </div>
+                        <div class="creator-stats">
+                            <div class="stat-value">
+                                <div class="stat-number">${creator.videos}</div>
+                                <div class="stat-label">Videos</div>
+                            </div>
+                            <div class="stat-value">
+                                <div class="stat-number">${creator.views.toLocaleString()}</div>
+                                <div class="stat-label">Views</div>
+                            </div>
+                            <div class="stat-value">
+                                <div class="stat-number">${creator.likes}</div>
+                                <div class="stat-label">Likes</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Chatbot
+        function toggleChatbot() {
+            const chatbot = document.getElementById('chatbotWindow');
+            chatbot.classList.toggle('open');
+        }
+
+        function handleChatEnter(event) {
+            if (event.key === 'Enter') {
+                sendChatMessage();
+            }
+        }
+
+        function sendChatMessage() {
+            const input = document.getElementById('chatbotInput');
+            const message = input.value.trim();
+
+            if (!message) return;
+
+            // Add user message
+            addChatMessage(message, 'user');
+            input.value = '';
+
+            // Simulate AI response
+            setTimeout(() => {
+                const response = generateChatResponse(message);
+                addChatMessage(response, 'bot');
+            }, 1000);
+        }
+
+        function addChatMessage(text, sender) {
+            const messages = document.getElementById('chatbotMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+            messageDiv.textContent = text;
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        function generateChatResponse(message) {
+            const lower = message.toLowerCase();
+
+            // Search for videos
+            if (lower.includes('show') || lower.includes('find') || lower.includes('search')) {
+                const results = videos.filter(v => {
+                    const searchText = (v.title + ' ' + v.subject + ' ' + v.tags.join(' ')).toLowerCase();
+                    return lower.split(' ').some(word => searchText.includes(word));
+                });
+
+                if (results.length > 0) {
+                    return `I found ${results.length} video(s) related to your query:\n\n${results.slice(0, 3).map(v => `• ${v.title} by ${v.uploader}`).join('\n')}\n\nGo to the Videos page to watch them!`;
+                }
+                return "I couldn't find specific videos matching that query. Try browsing the Videos page or refine your search.";
+            }
+
+            // Summarize
+            if (lower.includes('summarize') || lower.includes('summary')) {
+                if (currentVideo) {
+                    return `Summary of "${currentVideo.title}":\n\n${currentVideo.summary}`;
+                }
+                return "Please open a video first, and I can provide a summary of its content.";
+            }
+
+            // Recommend study path
+            if (lower.includes('recommend') || lower.includes('study path') || lower.includes('learning path')) {
+                const subjects = [...new Set(videos.map(v => v.subject))];
+                return `Based on KLH curriculum, here's a recommended learning path:\n\n1. Start with fundamentals (Python, Java basics)\n2. Core subjects: ${subjects.slice(0, 3).join(', ')}\n3. Advanced topics: Machine Learning, VLSI Design\n4. Project-based learning\n\nCheck the Videos page for content on each topic!`;
+            }
+
+            // Default responses
+            const responses = [
+                "I can help you find videos, summarize content, or recommend learning paths. What would you like to know?",
+                "Try asking me to 'show videos on [topic]' or 'recommend a study path for [subject]'.",
+                "I'm here to assist with your learning journey at KLH University. How can I help?",
+            ];
+
+            return responses[Math.floor(Math.random() * responses.length)];
+        }
+
+        // Toast Notifications
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            
+            toast.className = `toast ${type}`;
+            toastMessage.textContent = message;
+            toast.classList.add('show');
+
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        // Initialize
+        window.addEventListener('DOMContentLoaded', () => {
+            initializeDemoData();
+        });
+
+        // Drag and drop for file upload
+        const fileUpload = document.getElementById('fileUpload');
+        if (fileUpload) {
+            fileUpload.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                fileUpload.style.borderColor = 'var(--color-primary)';
+            });
+
+            fileUpload.addEventListener('dragleave', () => {
+                fileUpload.style.borderColor = 'var(--color-border)';
+            });
+
+            fileUpload.addEventListener('drop', (e) => {
+                e.preventDefault();
+                fileUpload.style.borderColor = 'var(--color-border)';
+                
+                const files = e.dataTransfer.files;
+                if (files.length > 0 && files[0].type.startsWith('video/')) {
+                    document.getElementById('videoFile').files = files;
+                    handleFileSelect();
+                }
+            });
+        }
+    </script>
+
+
+</body></html>
